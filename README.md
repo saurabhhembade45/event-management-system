@@ -26,7 +26,7 @@ When event announcements, registration forms and payment records live in separat
 | Accounts | Email OTP registration, code resend, login and session restoration |
 | Discovery | Club listings, event search, club filters, event details and participant counts |
 | Administration | Create and delete clubs and events, with image uploads via Cloudinary |
-| Booking | Razorpay checkout, payment verification, registration status and personal booking history |
+| Booking | Razorpay test checkout, payment verification, registration status and personal booking history |
 | Receipts | Client-side PDF download from the receipt page |
 
 **AI recommendations have been removed.** The active client has no recommendation UI or API helper. The backend has no Gemini configuration, recommendation controller, mounted route or Gemini dependency.
@@ -60,7 +60,7 @@ The API calculates the order amount from the stored event fee. After checkout, t
 
 ```text
 .
-├── .code0/tasks/             CodeZero task records
+├── .code0/tasks/             Code0 task records
 ├── event-backend/
 │   ├── config/               Database, mail, media and payment clients
 │   ├── controllers/          Request handlers
@@ -86,7 +86,7 @@ The API calculates the order amount from the stored event fee. After checkout, t
 - Git, Node.js 22.12+ on the 22.x line or a newer supported LTS release, and npm
 - A running MongoDB instance or accessible Atlas database
 - A configured email provider for registration and a Cloudinary account for image uploads
-- Razorpay test credentials. The API initializes the SDK at startup. Review the checkout key limitation in section 18 before testing payments.
+- A Razorpay test key pair for checkout. The API initializes the SDK on demand and can start without payment credentials.
 
 ## 9. Local installation and setup
 
@@ -120,7 +120,7 @@ Set-Location event-frontend2
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). The public [event list](http://localhost:3000/api/v1/events/getAllEvents) is a quick way to check API and database connectivity.
+Wait for MongoDB to connect and confirm Vite is listening on port 5173. Open [http://localhost:5173](http://localhost:5173). The public [event list](http://localhost:3000/api/v1/events/getAllEvents) is a quick way to check API and database connectivity.
 
 ## 10. Environment variable configuration
 
@@ -140,7 +140,7 @@ CLOUD_NAME=<cloudinary-cloud-name>
 API_KEY=<cloudinary-api-key>
 API_SECRET=<cloudinary-api-secret>
 
-RAZORPAY_KEY_ID=<test-key-id>
+RAZORPAY_KEY_ID=rzp_test_<key-id-suffix>
 RAZORPAY_KEY_SECRET=<test-key-secret>
 
 RESEND_API_KEY=<resend-api-key>
@@ -154,7 +154,7 @@ MAIL_PASS=<smtp-password>
 MAIL_FROM=events@example.com
 ```
 
-Set `ADMIN_EMAIL` to an address you control before registering the administrator. Leave it blank for student-only registration. Additional allowed origins are comma-separated. For email, configure at least one provider with a valid sender and leave unused provider settings blank. Delivery tries Resend, then Brevo, then SMTP.
+Set `ADMIN_EMAIL` to an address you control before registering the administrator. Leave it blank for student-only registration. Changing this value does not update existing accounts. Additional allowed origins are comma-separated. For email, configure at least one provider with a valid sender and leave unused provider settings blank. Delivery tries Resend, then Brevo, then SMTP.
 
 **`event-frontend2/.env`**
 
@@ -222,39 +222,62 @@ The Participant collection implements the many-to-many relationship between user
 
 ## 15. Testing and verification results
 
-| Check | Previously verified | Recheck on `frigga-assessment` |
-| --- | --- | --- |
-| Backend tests | 12 passed | 12 passed, 0 failed, 0 skipped |
-| Frontend production build | Successful | Successful in memory, 3,092 modules transformed |
-| Frontend dependency audit | 0 vulnerabilities | 0 vulnerabilities |
-| Backend dependency audit | 12 vulnerabilities | 12 remaining, 10 high and 2 moderate |
+The assessment checks ran on `frigga-assessment` with Node.js 26.14.0 and npm 11.21.3.
 
-The recheck used Node.js 26.14.0 and Vite's production build API with `write: false` to avoid writing build artifacts. Audit counts can change as advisories are updated.
+| Check | Verified result |
+| --- | --- |
+| Backend · `npm test` | **16/16 passed**, 0 failed, 0 skipped |
+| Frontend production build | **Passed** with Vite 8.4.4. The in-memory build transformed 3,092 modules in 4.03 seconds. |
+| Frontend · `npm run lint` | **Failed** with 38 problems (37 errors and 1 warning) |
+| Frontend · npm registry audit | 0 reported vulnerabilities |
+| Backend · npm registry audit | **12 vulnerabilities** (10 high and 2 moderate) |
 
-**Reproduce from the repository root**
+The build used Vite’s production API with `write: false`. The reproduction command below writes the normal `dist/` output. Both registry audits included development dependencies. Advisory counts can change over time.
+
+### Automated coverage
+
+The suite includes four [email tests](event-backend/test/email.test.js), eight [security tests](event-backend/test/security.test.js) and four [Razorpay order creation tests](event-backend/test/paymentOrder.test.js). The security tests include session checks, OTP lockout, signature verification, order ownership and duplicate registration rejection.
+
+| Razorpay order creation test | What it verifies |
+| --- | --- |
+| Test credentials | Missing, malformed or live key IDs and a missing secret prevent client initialization. Unavailable configuration returns HTTP 503. |
+| Order ownership and price | Checkout receives the SDK’s public key ID. The server uses the authenticated user and converts the stored ₹12.34 fee to 1,234 paise despite conflicting client input. |
+| Invalid requests | Invalid IDs, missing events, fees below ₹1, fractional paise and unsafe amounts are rejected before checkout. |
+| Safe diagnostics | A simulated SDK rejection produces a classified log entry with the provider status. Raw sensitive details stay out of logs and responses. |
+
+### Installation and startup checks
+
+Both projects passed `npm ci --dry-run --ignore-scripts --no-audit --no-fund --offline`. This checks dependency resolution without performing a clean install. In isolated startup checks, Vite served the application HTML (HTTP 200) and Express rejected an unauthenticated dashboard request (HTTP 401). The API check stubbed MongoDB connection and index operations.
+
+### Manual testing
+
+No additional developer-confirmed manual results were supplied for this review. The screenshots illustrate the interface. End-to-end browser flows, live email delivery, Cloudinary uploads and Razorpay transactions remain unverified. Payment tests used simulated SDK responses.
+
+### Reproduce the checks
+
+Run from the repository root after installation. Run each command independently so the audit and lint findings do not prevent the other checks.
 
 ```powershell
 Set-Location event-backend
 npm test
-npm audit
+npm audit --prefer-online --include=dev
 Set-Location ../event-frontend2
 npm run build
-npm audit
+npm run lint
+npm audit --prefer-online --include=dev
 ```
 
-The [email tests](event-backend/test/email.test.js) simulate provider responses and fallback behavior. The [security tests](event-backend/test/security.test.js) cover request validation, sessions, roles, OTP attempts and payment checks with test data. Browser workflows, live email delivery, Cloudinary uploads and live Razorpay transactions remain unverified.
+## 16. Code0 development activities
 
-## 16. CodeZero usage and development activities
+The [Code0 task records](.code0/tasks/) describe the assisted work. The checks below were performed separately against the resulting code.
 
-The [CodeZero task records](.code0/tasks/) cover five areas of work on the assessment branch.
-
-| Activity | Repository evidence |
-| --- | --- |
-| Local frontend setup | Configurable Axios base URL and environment examples |
-| OTP delivery investigation | Provider fallback, SMTP retry handling and email tests |
-| AI feature removal | Recommendation UI, API helper, backend routes and Gemini integration removed |
-| Defensive security review | Request guards, session checks, payment validation, dependency audits and tests |
-| Code quality cleanup | Interrupted by a CodeZero Copilot connection issue. Cleanup remains incomplete. |
+| Activity | How Code0 helped | Independent verification and outcome |
+| --- | --- | --- |
+| Local setup | Moved the active client’s API URL into environment configuration and updated CORS handling. | Checked both environment templates, Axios configuration and allowed origins. Both installation dry runs and isolated startup checks passed. |
+| OTP delivery | Added provider fallback, SMTP retries and safer diagnostics. | All four email tests passed with simulated provider responses. Delivery to a real inbox remains unverified. |
+| AI feature removal | Removed recommendation UI, client requests, server routes and Gemini dependencies. | Searched both active projects for remaining integration references and rebuilt the frontend. No references were found and the build passed. |
+| Security hardening | Added request checks, OTP attempt limits and payment verification safeguards. | All eight security tests passed. The registry audit still reports 12 backend vulnerabilities. |
+| Code quality cleanup | Identified lint and dependency cleanup tasks before a Code0 Copilot connection issue interrupted the work. | A separate ESLint run reported 37 errors and 1 warning. Cleanup remains incomplete. |
 
 ## 17. Application screenshots
 
@@ -314,18 +337,19 @@ The account panel displays the signed-in user’s role and logout option.
 
 ## 18. Known limitations
 
-- [User.js](event-backend/routes/User.js) registers logout only after a successful dashboard request. Earlier logout attempts can return 404.
-- [EventDetails.jsx](event-frontend2/src/pages/EventDetails.jsx) embeds a Razorpay checkout key ID. Changing backend credentials alone can leave checkout and order creation using different accounts.
-- Order creation requires a positive fee. The payment endpoint cannot register attendees for free events.
-- Twelve backend dependency findings remain open. The assessment checks do not establish end-to-end readiness.
+- [User.js](event-backend/routes/User.js) registers logout inside the authenticated dashboard handler. Logout can return HTTP 404 before the first successful dashboard request.
+- Checkout requires a matching Razorpay test key pair. The server accepts fees of at least ₹1 in whole paise. Free events have no registration path through this endpoint.
+- [Analytics.jsx](event-frontend2/src/pages/Analytics.jsx) uses sample user and booking totals. Only the event count is fetched from the event list.
+- Frontend lint still fails. Reported issues include unused imports and an unnecessary regular expression escape.
+- The backend audit reports 10 high and 2 moderate vulnerabilities. One affected dependency path includes Puppeteer, `chromium-bidi` and Zod. npm proposes a breaking Puppeteer upgrade, which requires compatibility testing.
 
 ## 19. Future improvements
 
 1. Register logout at router initialization and test it immediately after login.
-2. Supply the checkout key ID from the server's order configuration and verify the full flow in Razorpay test mode.
-3. Review affected backend dependencies, upgrade compatible versions and rerun tests and audits.
-4. Add a free-event registration path with duplicate checks.
-5. Finish code quality cleanup and add browser tests for registration, admin actions and booking history.
+2. Verify the complete checkout flow with Razorpay test credentials and add a free-event registration path with duplicate checks.
+3. Review affected dependencies, remove unused packages and retest after upgrades.
+4. Replace sample analytics with server-side aggregates protected by administrator authorization.
+5. Resolve lint findings and add browser tests for registration, administration and booking history.
 
 ## 20. Author
 
