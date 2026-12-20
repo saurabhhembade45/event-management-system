@@ -1,81 +1,334 @@
-# 🎟️ Eventopia - Event Management System
+# Eventopia – Event Management System
 
-Eventopia is a full-stack Event Management System built using the MERN stack.
+**Frigga Cloud Labs · Software Developer Intern · MERN Assessment**
 
-The main goal of Eventoflix is to provide a single platform where students can discover events, check event details, register for events, make online payments, and participate in college activities.
+Branch `frigga-assessment` · Active frontend [event-frontend2](event-frontend2/) · API [event-backend](event-backend/)
 
-The system provides functionality for Students, Clubs, and Admins, along with AI-based event recommendations.
+## 1. Project overview
 
----
+Eventopia brings campus clubs, event discovery and paid registration into one application. Students can find an event, check their registration status and download a receipt. Administrators manage the clubs and events that appear in the catalogue.
 
-## 🚀 Features
+## 2. Problem statement
 
-- 👤 Student and Admin roles
-- 🔐 User authentication using JWT
-- 🏫 College club management
-- 🎪 Event creation and management
-- 📅 Upcoming event discovery
-- 📝 Event registration
-- 💳 Online payment using Razorpay
-- 👥 Participant management
-- 🤖 AI-based event recommendations using Gemini
-- 🖼️ Event and club image storage using Cloudinary
-- 📱 Responsive design
+When event announcements, registration forms and payment records live in separate places, students have to check multiple sources to confirm a booking. Organizers also need a reliable way to associate each payment with the correct participant and event.
 
----
+## 3. Project objectives
 
-## 🛠️ Tech Stack
+- Connect events to their organizing clubs so students can browse by club.
+- Verify email ownership before completing registration.
+- Tie paid participation to the signed-in user and a server-verified order.
+- Restrict catalogue changes to administrators.
 
-### Frontend
+## 4. Key features
 
-- React.js
-- Vite
-- Axios
-- JavaScript
-- CSS
+| Area | Implemented functionality |
+| --- | --- |
+| Accounts | Email OTP registration, code resend, login and session restoration |
+| Discovery | Club listings, event search, club filters, event details and participant counts |
+| Administration | Create and delete clubs and events, with image uploads via Cloudinary |
+| Booking | Razorpay checkout, payment verification, registration status and personal booking history |
+| Receipts | Client-side PDF download from the receipt page |
 
-### Backend
+**AI recommendations have been removed.** The active client has no recommendation UI or API helper. The backend has no Gemini configuration, recommendation controller, mounted route or Gemini dependency.
 
-- Node.js
-- Express.js
-- REST APIs
-- JWT
-- bcrypt
-- Express File Upload
+## 5. Technology stack
 
-### Database
+| Layer | Technologies |
+| --- | --- |
+| Browser | React 19, Vite 8, React Router, Axios, Tailwind CSS, Recharts, html2pdf.js |
+| API | Node.js, Express 5, Mongoose 9 |
+| Storage | MongoDB for application records, Cloudinary for images |
+| Authentication and security | bcrypt, JSON Web Tokens, Helmet, Express Rate Limit |
+| Integrations | Razorpay, Resend, Brevo, Nodemailer |
+| Verification | Node.js test runner, Vite production build, npm audit |
 
-- MongoDB
-- Mongoose
+## 6. System architecture
 
-### External Services
+```mermaid
+flowchart LR
+    UI["React client · event-frontend2"] -->|Axios /api/v1| API["Express API"]
+    API -->|Mongoose| DB[(MongoDB)]
+    API -->|Image uploads| Media[Cloudinary]
+    API -->|OTP delivery| Mail["Resend / Brevo / SMTP"]
+    API -->|Orders and verification| Pay[Razorpay]
+    UI -->|Checkout| Pay
+```
 
-- Gemini
-- Razorpay
-- Cloudinary
+The API calculates the order amount from the stored event fee. After checkout, the client submits payment details to the API, which checks the signature and order metadata before recording participation.
 
----
-
-## 🏗️ Project Architecture
+## 7. Project folder structure
 
 ```text
-                    Eventoflix
-                         |
-        ┌────────────────┼────────────────┐
-        |                |                |
-     Student            Club            Admin
-        |                |                |
-        └────────────────┼────────────────┘
-                         ↓
-                    React + Vite
-                         ↓
-                    Axios / REST API
-                         ↓
-                  Node.js + Express
-                         ↓
-                  MongoDB + Mongoose
-                         |
-             ┌───────────┼───────────┐
-             ↓           ↓           ↓
-         Cloudinary   Razorpay    Gemini
-        Image Storage  Payment   AI Recommendation
+.
+├── .code0/tasks/             CodeZero task records
+├── event-backend/
+│   ├── config/               Database, mail, media and payment clients
+│   ├── controllers/          Request handlers
+│   ├── middleware/           Authentication, roles and request checks
+│   ├── models/               Mongoose schemas
+│   ├── routes/               Express routers
+│   ├── test/                 Email and security tests
+│   └── index.js              Express entry point
+├── event-frontend2/          Active Vite application
+│   ├── public/
+│   └── src/
+│       ├── api/              Axios client and API calls
+│       ├── components/       Shared UI and route protection
+│       ├── context/          Authentication state
+│       ├── pages/            Application screens
+│       └── App.jsx           Client routes
+├── event-frontend/           Legacy client, excluded from setup
+└── README.md
+```
+
+## 8. Prerequisites
+
+- Git, Node.js 22.12+ on the 22.x line or a newer supported LTS release, and npm
+- A running MongoDB instance or accessible Atlas database
+- A configured email provider for registration and a Cloudinary account for image uploads
+- Razorpay test credentials. The API initializes the SDK at startup. Review the checkout key limitation in section 18 before testing payments.
+
+## 9. Local installation and setup
+
+Run these PowerShell commands from the repository root. Confirm the branch output is `frigga-assessment`. The copy steps preserve existing local configuration.
+
+```powershell
+git branch --show-current
+Set-Location event-backend
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+
+Set-Location ../event-frontend2
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+Set-Location ..
+```
+
+Configure both files using section 10, then start each service in a separate terminal from the repository root.
+
+**Terminal 1 — API**
+
+```powershell
+Set-Location event-backend
+npm run dev
+```
+
+**Terminal 2 — web client**
+
+```powershell
+Set-Location event-frontend2
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). The public [event list](http://localhost:3000/api/v1/events/getAllEvents) is a quick way to check API and database connectivity.
+
+## 10. Environment variable configuration
+
+Use local values in the two `.env` files. Keep credentials out of Git. Vite exposes `VITE_*` values to the browser.
+
+**`event-backend/.env`**
+
+```dotenv
+NODE_ENV=development
+PORT=3000
+MONGO_URL=mongodb://127.0.0.1:27017/eventopia
+JWT_SECRET=<generate-a-long-random-secret>
+ADMIN_EMAIL=admin@example.com
+CORS_ORIGINS=http://localhost:5173
+
+CLOUD_NAME=<cloudinary-cloud-name>
+API_KEY=<cloudinary-api-key>
+API_SECRET=<cloudinary-api-secret>
+
+RAZORPAY_KEY_ID=<test-key-id>
+RAZORPAY_KEY_SECRET=<test-key-secret>
+
+RESEND_API_KEY=<resend-api-key>
+RESEND_FROM=events@example.com
+BREVO_API_KEY=<brevo-api-key>
+BREVO_FROM=events@example.com
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USER=<smtp-user>
+MAIL_PASS=<smtp-password>
+MAIL_FROM=events@example.com
+```
+
+Set `ADMIN_EMAIL` to an address you control before registering the administrator. Leave it blank for student-only registration. Additional allowed origins are comma-separated. For email, configure at least one provider with a valid sender and leave unused provider settings blank. Delivery tries Resend, then Brevo, then SMTP.
+
+**`event-frontend2/.env`**
+
+```dotenv
+VITE_API_BASE_URL=http://localhost:3000/api/v1
+```
+
+Use the same hostname for both services so cookie handling is consistent. Restart the development servers after changing configuration.
+
+## 11. Backend API endpoints
+
+All paths are relative to `/api/v1`. Access levels describe the Express routes. The React client also protects its application pages.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/register` | Public | Start email verification |
+| POST | `/verify-otp` | Public | Verify code and start a session |
+| POST | `/resend-otp` | Public | Request a replacement code |
+| POST | `/login` | Public | Authenticate an account |
+| GET | `/dashboard` | Signed in | Read session identity |
+| POST | `/logout` | Conditional¹ | Clear session cookie |
+| GET | `/clubs/getClubs` | Public | List clubs |
+| POST | `/clubs/createClub` | Admin | Create club |
+| DELETE | `/clubs/deleteClub/:id` | Admin | Delete club |
+| GET | `/events/getAllEvents` | Public | List events |
+| GET | `/events/club/:clubId` | Public | List events for a club |
+| GET | `/events/:eventId` | Public | Read event details |
+| POST | `/events/createEvent` | Admin | Create event |
+| DELETE | `/events/deleteEvent/:id` | Admin | Delete event |
+| GET | `/participants/count/:eventId` | Public | Count participants |
+| GET | `/participants/my` | Signed in | List personal bookings |
+| GET | `/participants/check/:eventId` | Signed in | Check participation |
+| POST | `/payment/createOrder` | Signed in | Create Razorpay order |
+| POST | `/payment/verify-payment` | Signed in | Verify payment and record participation |
+
+¹ The logout route is registered inside the authenticated dashboard handler. See section 18.
+
+## 12. Authentication and authorization workflow
+
+1. Registration hashes the password and creates a pending OTP record. The server assigns `Admin` when the email matches `ADMIN_EMAIL` and `Student` otherwise.
+2. The user submits the emailed code within five minutes. Successful verification completes registration and signs the user in.
+3. Login and verification issue a two-hour HS256 JWT in the HTTP-only `eventopia_session` cookie.
+4. Axios sends credentials and adds `X-Eventopia-Request: 1` to mutations. The client calls `GET /dashboard` to restore session state.
+5. The API verifies the cookie or a bearer JWT. Admin middleware checks the signed role before allowing club or event changes.
+
+## 13. Database models and relationships
+
+| Model | Data and relationships |
+| --- | --- |
+| User | Account identity, password hash, college and role. One administrator can create multiple clubs. |
+| OTP | Pending registration data and hashed code keyed by email, with a five-minute TTL index. |
+| Club | Club information and a reference to its creator in User. |
+| Event | Event details and fee, with a reference to one Club. |
+| Participant | Links one User to one Event and stores participant and payment details. A unique user/event index prevents duplicate registrations. |
+
+The Participant collection implements the many-to-many relationship between users and events.
+
+## 14. Security features
+
+- bcrypt hashes passwords and OTPs. The OTP attempt guard locks verification after five failed attempts.
+- Helmet sets HTTP headers. The API checks mutation origins and requires the request marker for cookie-authenticated writes.
+- Authentication and payment endpoints have rate limits. Middleware rejects MongoDB operators and checks route identifiers.
+- JSON and URL-encoded bodies are limited to 1 MB. File uploads are limited to one file of up to 5 MB.
+- Payment verification checks the signature and binds the order to the authenticated user and event.
+
+## 15. Testing and verification results
+
+| Check | Previously verified | Recheck on `frigga-assessment` |
+| --- | --- | --- |
+| Backend tests | 12 passed | 12 passed, 0 failed, 0 skipped |
+| Frontend production build | Successful | Successful in memory, 3,092 modules transformed |
+| Frontend dependency audit | 0 vulnerabilities | 0 vulnerabilities |
+| Backend dependency audit | 12 vulnerabilities | 12 remaining, 10 high and 2 moderate |
+
+The recheck used Node.js 26.14.0 and Vite's production build API with `write: false` to avoid writing build artifacts. Audit counts can change as advisories are updated.
+
+**Reproduce from the repository root**
+
+```powershell
+Set-Location event-backend
+npm test
+npm audit
+Set-Location ../event-frontend2
+npm run build
+npm audit
+```
+
+The [email tests](event-backend/test/email.test.js) simulate provider responses and fallback behavior. The [security tests](event-backend/test/security.test.js) cover request validation, sessions, roles, OTP attempts and payment checks with test data. Browser workflows, live email delivery, Cloudinary uploads and live Razorpay transactions remain unverified.
+
+## 16. CodeZero usage and development activities
+
+The [CodeZero task records](.code0/tasks/) cover five areas of work on the assessment branch.
+
+| Activity | Repository evidence |
+| --- | --- |
+| Local frontend setup | Configurable Axios base URL and environment examples |
+| OTP delivery investigation | Provider fallback, SMTP retry handling and email tests |
+| AI feature removal | Recommendation UI, API helper, backend routes and Gemini integration removed |
+| Defensive security review | Request guards, session checks, payment validation, dependency audits and tests |
+| Code quality cleanup | Interrupted by a CodeZero Copilot connection issue. Cleanup remains incomplete. |
+
+## 17. Application screenshots
+
+### Sign in
+
+Returning users sign in with their email address and password.
+
+![Sign in](screenshots/login.png)
+
+### Create an account
+
+New users enter their name, email and password, then select their college.
+
+![Create an account](screenshots/register.png)
+
+### Dashboard overview
+
+The dashboard shows event and club totals alongside upcoming events.
+
+![Dashboard overview](screenshots/dashboard.png)
+
+### Club directory
+
+Club cards introduce campus communities and their areas of interest.
+
+![Club directory](screenshots/clubs.png)
+
+### Explore events
+
+Compare event dates, venues and registration fees before opening an event.
+
+![Explore events](screenshots/events.png)
+
+### Event details
+
+The HACK-A-BIT 2.0 page shows the schedule, venue, ticket price and booking button.
+
+![Event details](screenshots/event-details.png)
+
+### My bookings
+
+The calendar shows bookings for the selected date and distinguishes upcoming events from completed ones.
+
+![My bookings](screenshots/bookings.png)
+
+### Admin analytics
+
+The admin view shows booking trends and category distribution. User and booking totals are sample figures.
+
+![Admin analytics](screenshots/analytics.png)
+
+### Account settings
+
+The account panel displays the signed-in user’s role and logout option.
+
+![Account settings](screenshots/settings.png)
+
+## 18. Known limitations
+
+- [User.js](event-backend/routes/User.js) registers logout only after a successful dashboard request. Earlier logout attempts can return 404.
+- [EventDetails.jsx](event-frontend2/src/pages/EventDetails.jsx) embeds a Razorpay checkout key ID. Changing backend credentials alone can leave checkout and order creation using different accounts.
+- Order creation requires a positive fee. The payment endpoint cannot register attendees for free events.
+- Twelve backend dependency findings remain open. The assessment checks do not establish end-to-end readiness.
+
+## 19. Future improvements
+
+1. Register logout at router initialization and test it immediately after login.
+2. Supply the checkout key ID from the server's order configuration and verify the full flow in Razorpay test mode.
+3. Review affected backend dependencies, upgrade compatible versions and rerun tests and audits.
+4. Add a free-event registration path with duplicate checks.
+5. Finish code quality cleanup and add browser tests for registration, admin actions and booking history.
+
+## 20. Author
+
+**Saurabh Hembade**
+
+Software Developer Intern assessment · Frigga Cloud Labs

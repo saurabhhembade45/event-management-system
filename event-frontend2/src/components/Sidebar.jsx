@@ -15,7 +15,7 @@ const navigation = [
 const Sidebar = ({ mobileMenuOpen, setMobileMenuOpen }) => {
   const location = useLocation();
   const { user, logout } = useAuth();
-  const isAdmin = user?.email === 'saurabhhembade9518@gmail.com';
+  const isAdmin = user?.role === 'Admin';
 
   const closeMobileMenu = () => {
     if (setMobileMenuOpen) setMobileMenuOpen(false);

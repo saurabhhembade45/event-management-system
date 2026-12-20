@@ -25,7 +25,7 @@ const Events = () => {
   });
 
   const { user } = useAuth();
-  const isAdmin = user?.email === 'saurabhhembade9518@gmail.com';
+  const isAdmin = user?.role === 'Admin';
 
   // ✅ FIXED FUNCTION (ONLY CHANGE)
   const fetchInitialData = async () => {

@@ -1,5 +1,7 @@
 const Event = require("../models/events");
 const { uploadFileToCloudinary } = require("../controllers/fileUpload");
+const { isSupportedImage } = require("./fileUpload");
+const mongoose = require("mongoose");
 
 // ================= CREATE EVENT =================
 exports.createEvent = async (req, res) => {
@@ -15,8 +17,40 @@ exports.createEvent = async (req, res) => {
       registrationFee,
     } = req.body;
 
-    // get uploaded file
-    const image = req.files.image;
+    const fee = Number(registrationFee);
+    const image = req.files?.image;
+    if (
+      typeof title !== "string" ||
+      title.trim().length < 1 ||
+      title.trim().length > 160 ||
+      typeof description !== "string" ||
+      description.trim().length < 1 ||
+      description.length > 10000 ||
+      typeof date !== "string" ||
+      date.trim().length < 1 ||
+      date.length > 40 ||
+      typeof time !== "string" ||
+      time.trim().length < 1 ||
+      time.length > 40 ||
+      typeof location !== "string" ||
+      location.trim().length < 1 ||
+      location.length > 300 ||
+      !mongoose.isValidObjectId(clubId) ||
+      !Number.isFinite(fee) ||
+      fee < 0 ||
+      fee > 1000000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Event details are invalid",
+      });
+    }
+    if (!(await isSupportedImage(image))) {
+      return res.status(400).json({
+        success: false,
+        message: "Upload a valid JPEG or PNG image under 5 MB",
+      });
+    }
 
     // upload image to cloudinary
     const response = await uploadFileToCloudinary(
@@ -27,14 +61,14 @@ exports.createEvent = async (req, res) => {
 
     // ✅ create event in DB with new fields
     const event = await Event.create({
-      title,
-      description,
+      title: title.trim(),
+      description: description.trim(),
       image: response.secure_url,
       club: clubId,
-      date,
-      time,
-      location, 
-      registrationFee, 
+      date: date.trim(),
+      time: time.trim(),
+      location: location.trim(),
+      registrationFee: fee,
     });
 
     res.status(200).json({
@@ -44,7 +78,7 @@ exports.createEvent = async (req, res) => {
     });
 
   } catch (error) {
-    console.log("CREATE EVENT ERROR:", error);
+    console.error("[EVENT] Create failed", error?.name || "Error");
     res.status(500).json({
       success: false,
       message: "Error creating event",
@@ -67,7 +101,7 @@ exports.getClubEvents = async (req, res) => {
     });
 
   } catch (error) {
-    console.log("FETCH EVENTS ERROR:", error);
+    console.error("[EVENT] Club event fetch failed", error?.name || "Error");
     res.status(500).json({
       success: false,
       message: "Error fetching events",
@@ -104,7 +138,7 @@ exports.deleteEvent = async (req, res) => {
       message: "Event deleted successfully" 
     });
   } catch (error) {
-    console.log(error);
+    console.error("[EVENT] Delete failed", error?.name || "Error");
     res.status(500).json({ 
       success: false,
       message: "Error deleting event" 
@@ -117,7 +151,7 @@ exports.getAllEvents = async (req, res) => {
     const events = await Event.find().sort({ createdAt: -1 });
     res.status(200).json({ success: true, events });
   } catch (error) {
-    console.log("EXACT ERROR:", error.message);
-    res.status(500).json({ success: false, message: error.message });
+    console.error("[EVENT] List fetch failed", error?.name || "Error");
+    res.status(500).json({ success: false, message: "Error fetching events" });
   }
 };

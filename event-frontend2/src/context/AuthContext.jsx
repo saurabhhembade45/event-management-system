@@ -1,24 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { loginUser, registerUser, verifyOtpUser, resendOtpUser, getDashboard } from '../api/auth';
-
-const parseJwtToken = (token) => {
-  try {
-    const base64Url = token.split('.')[1];
-    if (!base64Url) return null;
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    return JSON.parse(jsonPayload);
-  } catch {
-    return null;
-  }
-};
+import { loginUser, registerUser, verifyOtpUser, resendOtpUser, getDashboard, logoutUser } from '../api/auth';
 
 export const AuthContext = createContext();
 
@@ -30,18 +13,6 @@ export const AuthProvider = ({ children }) => {
         const parsed = JSON.parse(stored);
         if (parsed && (parsed.username || parsed.name || parsed.email)) return parsed;
       }
-      const token = localStorage.getItem('token');
-      if (token) {
-        const decoded = parseJwtToken(token);
-        if (decoded) {
-          return {
-            username: decoded.username || decoded.name || decoded.email?.split('@')[0],
-            name: decoded.name || decoded.username,
-            email: decoded.email,
-            role: decoded.role,
-          };
-        }
-      }
       return null;
     } catch {
       return null;
@@ -51,26 +22,19 @@ export const AuthProvider = ({ children }) => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    localStorage.removeItem('token');
     const fetchUser = async () => {
-      const token = localStorage.getItem('token');
-      if (token) {
-        try {
-          const res = await getDashboard();
-          if (res.data.success) {
-            setUser(res.data.user);
-            localStorage.setItem('user', JSON.stringify(res.data.user));
-          } else {
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            setUser(null);
-          }
-        } catch (error) {
-          console.error("Auth check failed", error);
-          localStorage.removeItem('token');
+      try {
+        const res = await getDashboard();
+        if (res.data.success) {
+          setUser(res.data.user);
+          localStorage.setItem('user', JSON.stringify(res.data.user));
+        } else {
           localStorage.removeItem('user');
           setUser(null);
         }
-      } else {
+      } catch {
+        localStorage.removeItem('user');
         setUser(null);
       }
       setLoading(false);
@@ -82,18 +46,23 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await loginUser(data);
       if (res.data.success) {
-        localStorage.setItem('token', res.data.token);
         localStorage.setItem('user', JSON.stringify(res.data.user));
         setUser(res.data.user);
         toast.success(res.data.message || 'Logged in successfully');
         navigate('/dashboard');
       }
     } catch (error) {
-      if (error.response?.status === 403 && error.response?.data?.isEmailVerified === false) {
-        toast.error(error.response?.data?.message || 'Please verify your email');
-        navigate('/verify-otp', { state: { email: error.response?.data?.email || data.email } });
+      const responseData = error.response?.data;
+      if (responseData?.requiresVerification === true) {
+        toast.error(responseData.message || 'Please verify your email');
+        navigate('/verify-otp', {
+          state: {
+            email: responseData.email || data.email,
+            deliveryFailed: responseData.deliveryFailed === true,
+          },
+        });
       } else {
-        toast.error(error.response?.data?.message || 'Login failed');
+        toast.error(responseData?.message || 'Login failed');
       }
     }
   };
@@ -102,11 +71,24 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await registerUser(data);
       if (res.data.success) {
-        toast.success(res.data.message || 'OTP sent to your email');
-        navigate('/verify-otp', { state: { email: data.email } });
+        toast.success(res.data.message || 'Email provider accepted your verification code');
+        navigate('/verify-otp', {
+          state: { email: res.data.email || data.email, deliveryFailed: false },
+        });
       }
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Registration failed');
+      const responseData = error.response?.data;
+      if (responseData?.requiresVerification === true) {
+        toast.error(responseData.message || 'Your registration is awaiting email verification');
+        navigate('/verify-otp', {
+          state: {
+            email: responseData.email || data.email,
+            deliveryFailed: responseData.deliveryFailed === true,
+          },
+        });
+      } else {
+        toast.error(responseData?.message || 'Registration failed');
+      }
     }
   };
 
@@ -114,12 +96,8 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await verifyOtpUser(data);
       if (res.data.success) {
-        const token = res.data.token;
         const userData = res.data.user;
 
-        if (token) {
-          localStorage.setItem('token', token);
-        }
         if (userData) {
           localStorage.setItem('user', JSON.stringify(userData));
           setUser(userData);
@@ -152,12 +130,17 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setUser(null);
-    toast.success('Logged out');
-    navigate('/login');
+  const logout = async () => {
+    try {
+      await logoutUser();
+    } catch {
+      toast.error('Could not confirm server logout. Your local session was cleared.');
+    } finally {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setUser(null);
+      navigate('/login');
+    }
   };
 
   return (

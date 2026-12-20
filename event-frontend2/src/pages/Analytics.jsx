@@ -12,7 +12,7 @@ const Analytics = () => {
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
   
-  const isAdmin = user?.email === 'saurabhhembade9518@gmail.com';
+  const isAdmin = user?.role === 'Admin';
 
   useEffect(() => {
     const fetchAnalyticsData = async () => {

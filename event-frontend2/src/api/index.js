@@ -1,15 +1,13 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: 'https://eventopia-backend-1tzq.onrender.com/api/v1',
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
   withCredentials: true,
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  if (['post', 'put', 'patch', 'delete'].includes(config.method?.toLowerCase())) {
+    config.headers['X-Eventopia-Request'] = '1';
   }
 
   return config;

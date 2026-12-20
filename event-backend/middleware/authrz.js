@@ -1,36 +1,34 @@
-const jwt = require("jsonwebtoken"); 
+const jwt = require("jsonwebtoken");
 
-exports.auth = async (req,res, next) => {
+exports.auth = (req, res, next) => {
+    const cookieToken = req.cookies?.eventopia_session;
+    const authorization = req.get("Authorization");
+    const bearerToken = authorization?.match(/^Bearer ([^\s]+)$/)?.[1];
+    const token = cookieToken || bearerToken;
+
+    if (!token || !process.env.JWT_SECRET) {
+        return res.status(401).json({
+            success: false,
+            message: "Authentication required",
+        });
+    }
+
     try {
-        // get token
-        const token =
-        req.header("Authorization")?.replace("Bearer ", ""); 
-
-     // token missing
-        if (!token) {
-            return res.status(401).json({
+        req.user = jwt.verify(token, process.env.JWT_SECRET, {
+            algorithms: ["HS256"],
+        });
+        if (cookieToken && !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+            req.get("X-Eventopia-Request") !== "1") {
+            return res.status(403).json({
                 success: false,
-                message: "Token missing",
+                message: "Request verification failed",
             });
         }
-        try {
-            const decoded = jwt.verify(token, process.env.JWT_SECRET); 
-            req.user = decoded; 
-        }
-        catch(err) {
-            return res.status(401).json({
-                success : false,
-                message : "Token Invalid", 
-            })
-        }
-        // very important 
-        next();  // move to the next route 
-    }
-    catch(error) {
-        console.log(error);
-        return res.status(500).json({
-            success : false,
-            message : "Authorization failed",
-        }); 
+        return next();
+    } catch {
+        return res.status(401).json({
+            success: false,
+            message: "Authentication token is invalid or expired",
+        });
     }
 }

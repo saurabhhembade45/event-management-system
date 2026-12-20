@@ -5,7 +5,6 @@ import StatCard from '../components/StatCard';
 import EventCard from '../components/EventCard';
 import { getAllEvents } from '../api/events';
 import { getClubs } from '../api/clubs';
-import { getAIRecommendations } from '../api/ai';
 import Loader from '../components/Loader';
 import { useAuth } from '../context/AuthContext';
 import { getFormattedUserName } from '../utils/userUtils';
@@ -16,7 +15,6 @@ const Dashboard = () => {
 
   const [stats, setStats] = useState({ events: 0, clubs: 0 });
   const [recentEvents, setRecentEvents] = useState([]);
-  const [aiRecommendations, setAiRecommendations] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -32,9 +30,6 @@ const Dashboard = () => {
         
         setStats({ events: events.length, clubs: clubs.length });
         setRecentEvents(events.slice(0, 3));
-
-        const aiRes = await getAIRecommendations();
-        setAiRecommendations(aiRes.data.events || []);
 
       } catch (error) {
         console.error("Dashboard data fetch error", error);
@@ -65,31 +60,7 @@ const Dashboard = () => {
         <StatCard title="Platform Activity" value="High" icon={Activity} />
       </div>
 
-      {/* AI Recommended Events */}
-      <div className="mt-10 sm:mt-12">
-        <div className="mb-6">
-          <h2 className="text-xl sm:text-2xl font-bold text-white">
-            AI Recommended Events For You
-          </h2>
-          <p className="text-gray-400 text-xs sm:text-sm mt-1">
-            Based on your interests and previous participation
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-          {aiRecommendations.length > 0 ? (
-            aiRecommendations.map(event => (
-              <EventCard key={event._id} event={event} />
-            ))
-          ) : (
-            <p className="text-gray-400 col-span-full">
-              No recommendations available yet.
-            </p>
-          )}
-        </div>
-      </div>
-
-      <div className="mt-10 sm:mt-12">
+      <div>
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-xl sm:text-2xl font-bold text-white">Upcoming Events</h2>
           <button className="text-indigo-400 hover:text-indigo-300 font-medium text-xs sm:text-sm">View All</button>

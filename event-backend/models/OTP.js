@@ -33,6 +33,16 @@ const otpSchema = new mongoose.Schema({
     lastSentAt: {
         type: Date,
         default: Date.now
+    },
+    failedAttempts: {
+        type: Number,
+        default: 0,
+        min: 0,
+        max: 5
+    },
+    lockedUntil: {
+        type: Date,
+        default: null
     }
 });
 

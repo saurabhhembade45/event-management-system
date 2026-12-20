@@ -16,7 +16,7 @@ const Clubs = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newClub, setNewClub] = useState({ name: '', description: '', image: null });
   const { user } = useAuth();
-  const isAdmin = user?.email === 'saurabhhembade9518@gmail.com';
+  const isAdmin = user?.role === 'Admin';
 
   const fetchClubs = async () => {
     setLoading(true);

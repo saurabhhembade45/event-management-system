@@ -113,7 +113,7 @@ const loadRazorpayScript = () => {
       // Step 1: Create Order
       const orderRes = await createOrder({ eventId: id });
       
-      if (!orderRes.data.success || !orderRes.data.order) {
+      if (!orderRes.data.success || !orderRes.data.order || !orderRes.data.keyId?.startsWith('rzp_test_')) {
         throw new Error("Order creation failed");
       }
 
@@ -123,7 +123,7 @@ const loadRazorpayScript = () => {
       setShowPaymentModal(false);
 
       const options = {
-        key: "rzp_test_RL6e1Ke8DvBIBO",
+        key: orderRes.data.keyId,
         amount: orderData.amount,
         currency: orderData.currency || "INR",
         name: "Eventopia",
@@ -191,7 +191,7 @@ const loadRazorpayScript = () => {
   if (loading) return <Loader />;
   if (!event) return null;
 
-  const isAdmin = user?.email === 'saurabhhembade9518@gmail.com';
+  const isAdmin = user?.role === 'Admin';
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12">

@@ -1,202 +1,156 @@
 const nodemailer = require("nodemailer");
 const dns = require("dns");
 
-// Force Node to prefer IPv4 DNS resolution
+const safeErrorCode = (error) =>
+    typeof error?.code === "string" && /^[A-Z0-9_-]{1,40}$/i.test(error.code)
+        ? error.code
+        : "request_failed";
+
 if (dns.setDefaultResultOrder) {
     dns.setDefaultResultOrder("ipv4first");
 }
 
-const sendOTPEmail = async (email, otp) => {
-    const mailUser = process.env.MAIL_USER ? process.env.MAIL_USER.trim() : "";
-    const mailPass = process.env.MAIL_PASS ? process.env.MAIL_PASS.replace(/^"|"$/g, '').trim() : "";
-    const resendApiKey = process.env.RESEND_API_KEY ? process.env.RESEND_API_KEY.trim() : "";
-    const brevoApiKey = process.env.BREVO_API_KEY ? process.env.BREVO_API_KEY.trim() : "";
+const createEmailSender = ({
+    env = process.env,
+    fetchImpl = global.fetch,
+    createTransport = nodemailer.createTransport,
+    logger = console,
+} = {}) => {
+    const sendOTPEmail = async (email, otp) => {
+        const mailUser = env.MAIL_USER?.trim() || "";
+        const mailPass = env.MAIL_PASS?.replace(/^"|"$/g, "").trim() || "";
+        const mailFrom = env.MAIL_FROM?.trim() || mailUser;
+        const htmlContent = `
+            <div style="font-family:Arial,sans-serif;color:#1e293b;max-width:460px;margin:auto;padding:32px">
+                <h1>Verify your Eventopia email</h1>
+                <p>Use this 6-digit code to complete account setup:</p>
+                <p style="font-size:32px;font-weight:bold;letter-spacing:8px">${otp}</p>
+                <p>This code expires in 5 minutes. Do not share it.</p>
+            </div>
+        `;
+        const attempts = [];
 
-    console.log(`\n📧 [EMAIL ATTEMPT] Preparing to send OTP code to: ${email}`);
+        const sendHttp = async ({ provider, url, headers, body }) => {
+            try {
+                const response = await fetchImpl(url, {
+                    method: "POST",
+                    headers,
+                    body: JSON.stringify(body),
+                });
+                let responseData = {};
+                try {
+                    responseData = await response.json();
+                } catch {
+                    responseData = {};
+                }
 
-    const htmlContent = `
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Eventopia Verification Code</title>
-    </head>
-    <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
-        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #f8fafc; padding: 40px 16px;">
-            <tr>
-                <td align="center">
-                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 460px; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05); overflow: hidden;">
-                        <tr>
-                            <td style="height: 4px; background: linear-gradient(90deg, #4f46e5 0%, #7c3aed 100%);"></td>
-                        </tr>
-                        <tr>
-                            <td style="padding: 32px 28px 28px 28px;">
-                                <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 24px;">
-                                    <tr>
-                                        <td>
-                                            <div style="font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.3px;">
-                                                <span style="background: #4f46e5; color: #ffffff; padding: 4px 10px; border-radius: 6px; font-size: 14px; margin-right: 6px;">E</span>
-                                                Eventopia
-                                            </div>
-                                        </td>
-                                    </tr>
-                                </table>
+                if (!response.ok) {
+                    logger.warn(`[EMAIL] ${provider} rejected request (HTTP ${response.status})`);
+                    attempts.push({ provider, reason: `http_${response.status}` });
+                    return null;
+                }
 
-                                <h1 style="margin: 0 0 8px 0; font-size: 20px; font-weight: 600; color: #0f172a; line-height: 1.3;">Verify your email address</h1>
-                                
-                                <p style="margin: 0 0 24px 0; font-size: 14px; line-height: 1.5; color: #475569;">
-                                    Use the 6-digit verification code below to complete your account setup on Eventopia.
-                                </p>
-
-                                <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; text-align: center; margin-bottom: 24px;">
-                                    <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: #64748b; display: block; margin-bottom: 8px;">VERIFICATION CODE</span>
-                                    <div style="font-family: 'SF Mono', 'Courier New', Courier, monospace; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #4f46e5; padding-left: 8px;">
-                                        ${otp}
-                                    </div>
-                                </div>
-
-                                <p style="margin: 0 0 24px 0; font-size: 13px; color: #64748b; text-align: center; line-height: 1.4;">
-                                    This code will expire in <strong>5 minutes</strong>. Do not share this code with anyone.
-                                </p>
-
-                                <div style="border-top: 1px solid #f1f5f9; margin-bottom: 20px;"></div>
-
-                                <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.4;">
-                                    If you didn't request this code, you can safely ignore this email.
-                                </p>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td style="background-color: #f8fafc; padding: 16px 28px; border-top: 1px solid #f1f5f9; text-align: center;">
-                                <p style="margin: 0; font-size: 12px; color: #94a3b8;">
-                                    © ${new Date().getFullYear()} Eventopia • Campus Event Management System
-                                </p>
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-        </table>
-    </body>
-    </html>
-    `;
-
-    // Attempt 1: Resend HTTPS API (Port 443 - Bypasses Render SMTP port blocking)
-    if (resendApiKey) {
-        try {
-            console.log(`🚀 [EMAIL ATTEMPT 1] Sending via Resend HTTPS API (Port 443)...`);
-            const res = await fetch("https://api.resend.com/emails", {
-                method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${resendApiKey}`,
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    from: "Eventopia <onboarding@resend.dev>",
-                    to: [email],
-                    subject: "Your Eventopia Email Verification Code",
-                    html: htmlContent
-                })
-            });
-            const data = await res.json();
-            if (res.ok) {
-                console.log(`✅ [RESEND SUCCESS] OTP Email delivered to ${email}! ID: ${data.id}`);
-                return data;
-            } else {
-                console.warn(`⚠️ [RESEND API ERROR]: ${JSON.stringify(data)}`);
+                logger.info(`[EMAIL] ${provider} accepted OTP email`);
+                return {
+                    success: true,
+                    provider,
+                    messageId: responseData.id || responseData.messageId,
+                };
+            } catch (error) {
+                const code = safeErrorCode(error);
+                logger.warn(`[EMAIL] ${provider} request failed (${code})`);
+                attempts.push({ provider, reason: code });
+                return null;
             }
-        } catch (err) {
-            console.warn(`⚠️ [RESEND FAILED]: ${err.message}`);
-        }
-    }
-
-    // Attempt 2: Brevo (Sendinblue) HTTPS API (Port 443 - Bypasses Render SMTP port blocking)
-    if (brevoApiKey) {
-        try {
-            console.log(`🚀 [EMAIL ATTEMPT 2] Sending via Brevo HTTPS API (Port 443)...`);
-            const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-                method: "POST",
-                headers: {
-                    "api-key": brevoApiKey,
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    sender: { name: "Eventopia", email: mailUser || "noreply@eventopia.com" },
-                    to: [{ email: email }],
-                    subject: "Your Eventopia Email Verification Code",
-                    htmlContent: htmlContent
-                })
-            });
-            const data = await res.json();
-            if (res.ok) {
-                console.log(`✅ [BREVO SUCCESS] OTP Email delivered to ${email}! MessageID: ${data.messageId}`);
-                return data;
-            } else {
-                console.warn(`⚠️ [BREVO API ERROR]: ${JSON.stringify(data)}`);
-            }
-        } catch (err) {
-            console.warn(`⚠️ [BREVO FAILED]: ${err.message}`);
-        }
-    }
-
-    // Attempt 3: Direct SMTP (Port 587 / 465) - Works on local environment or unblocked servers
-    if (mailUser && mailPass) {
-        const mailOptions = {
-            from: `"Eventopia" <${mailUser}>`,
-            to: email,
-            subject: "Your Eventopia Email Verification Code",
-            html: htmlContent,
         };
 
-        // Try Port 587 TLS
-        try {
-            const transporter587 = nodemailer.createTransport({
-                host: "smtp.gmail.com",
-                port: 587,
-                secure: false,
-                requireTLS: true,
-                auth: { user: mailUser, pass: mailPass },
-                family: 4,
-                connectionTimeout: 6000,
-                greetingTimeout: 6000,
-                socketTimeout: 6000,
-                tls: { rejectUnauthorized: false }
+        const resendApiKey = env.RESEND_API_KEY?.trim();
+        if (resendApiKey && fetchImpl) {
+            const result = await sendHttp({
+                provider: "Resend",
+                url: "https://api.resend.com/emails",
+                headers: {
+                    Authorization: `Bearer ${resendApiKey}`,
+                    "Content-Type": "application/json",
+                },
+                body: {
+                    from: env.RESEND_FROM?.trim() || "Eventopia <onboarding@resend.dev>",
+                    to: [email],
+                    subject: "Your Eventopia Email Verification Code",
+                    html: htmlContent,
+                },
             });
-
-            const info = await transporter587.sendMail(mailOptions);
-            console.log(`✅ [NODEMAILER SUCCESS - TLS 587] OTP Email delivered to ${email}! MessageID: ${info.messageId}`);
-            return info;
-        } catch (tlsErr) {
-            console.warn(`⚠️ [NODEMAILER TLS 587 FAILED]: ${tlsErr.message}`);
+            if (result) return result;
         }
 
-        // Try Port 465 SSL
-        try {
-            const transporterSSL = nodemailer.createTransport({
-                host: "smtp.gmail.com",
-                port: 465,
-                secure: true,
-                auth: { user: mailUser, pass: mailPass },
-                family: 4,
-                connectionTimeout: 6000,
-                greetingTimeout: 6000,
-                socketTimeout: 6000,
-                tls: { rejectUnauthorized: false }
+        const brevoApiKey = env.BREVO_API_KEY?.trim();
+        const brevoFrom = env.BREVO_FROM?.trim() || mailFrom;
+        if (brevoApiKey && brevoFrom && fetchImpl) {
+            const result = await sendHttp({
+                provider: "Brevo",
+                url: "https://api.brevo.com/v3/smtp/email",
+                headers: {
+                    "api-key": brevoApiKey,
+                    "Content-Type": "application/json",
+                },
+                body: {
+                    sender: { name: "Eventopia", email: brevoFrom },
+                    to: [{ email }],
+                    subject: "Your Eventopia Email Verification Code",
+                    htmlContent,
+                },
             });
-
-            const info = await transporterSSL.sendMail(mailOptions);
-            console.log(`✅ [NODEMAILER SUCCESS - SSL 465] OTP Email delivered to ${email}! MessageID: ${info.messageId}`);
-            return info;
-        } catch (sslErr) {
-            console.warn(`⚠️ [NODEMAILER SSL 465 FAILED]: ${sslErr.message}`);
+            if (result) return result;
+        } else if (brevoApiKey) {
+            logger.warn("[EMAIL] Brevo skipped: configure BREVO_FROM or MAIL_FROM");
+            attempts.push({ provider: "Brevo", reason: "sender_not_configured" });
         }
-    }
 
-    console.error(`\n❌ [EMAIL CRITICAL ERROR] All email attempts failed!`);
-    console.error(`👉 NOTE: Render free tier blocks outbound SMTP ports 25, 465, and 587 by default.`);
-    console.error(`👉 Solution: Set 'RESEND_API_KEY' or 'BREVO_API_KEY' in Render Environment Variables to send emails over Port 443 (HTTPS)!\n`);
-    return false;
+        if (mailUser && mailPass) {
+            const configuredPort = Number.parseInt(env.MAIL_PORT, 10);
+            const primaryPort = Number.isInteger(configuredPort) && configuredPort > 0 && configuredPort <= 65535
+                ? configuredPort
+                : 587;
+            const ports = [primaryPort];
+            if (primaryPort === 587) ports.push(465);
+            if (primaryPort === 465) ports.push(587);
+
+            for (const port of ports) {
+                try {
+                    const transporter = createTransport({
+                        host: env.MAIL_HOST?.trim() || "smtp.gmail.com",
+                        port,
+                        secure: port === 465,
+                        ...(port === 587 ? { requireTLS: true } : {}),
+                        auth: { user: mailUser, pass: mailPass },
+                        family: 4,
+                        connectionTimeout: 6000,
+                        greetingTimeout: 6000,
+                        socketTimeout: 6000,
+                    });
+                    const info = await transporter.sendMail({
+                        from: `"Eventopia" <${mailFrom}>`,
+                        to: email,
+                        subject: "Your Eventopia Email Verification Code",
+                        html: htmlContent,
+                    });
+                    logger.info(`[EMAIL] SMTP accepted OTP email on port ${port}`);
+                    return { success: true, provider: "SMTP", messageId: info.messageId };
+                } catch (error) {
+                    const code = safeErrorCode(error);
+                    logger.warn(`[EMAIL] SMTP attempt on port ${port} failed (${code})`);
+                    attempts.push({ provider: `SMTP:${port}`, reason: code });
+                }
+            }
+        }
+
+        logger.error("[EMAIL] No configured provider accepted the OTP email");
+        return { success: false, attempts };
+    };
+
+    return { sendOTPEmail };
 };
 
-module.exports = { sendOTPEmail };
+const { sendOTPEmail } = createEmailSender();
+
+module.exports = { sendOTPEmail, createEmailSender };

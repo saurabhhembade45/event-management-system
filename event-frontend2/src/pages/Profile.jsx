@@ -50,7 +50,7 @@ const Profile = () => {
 
           <div className="flex justify-center md:justify-start">
             <span className="bg-indigo-500/20 text-indigo-300 px-3 py-1 rounded-full text-sm font-medium border border-indigo-500/30">
-              {user?.email === 'saurabhhembade9518@gmail.com' ? 'Admin' : (user?.role || 'User')}
+              {user?.role || 'User'}
             </span>
           </div>
         </div>

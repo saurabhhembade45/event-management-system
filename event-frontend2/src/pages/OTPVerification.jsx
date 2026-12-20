@@ -1,15 +1,15 @@
 import { useState, useRef, useEffect } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import GradientButton from '../components/GradientButton';
 
 const OTPVerification = () => {
   const location = useLocation();
-  const navigate = useNavigate();
   const { verifyOtp, resendOtp } = useAuth();
 
   const [email, setEmail] = useState(location.state?.email || '');
+  const deliveryFailed = location.state?.deliveryFailed === true;
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [submitting, setSubmitting] = useState(false);
   const [cooldown, setCooldown] = useState(60); // 60 seconds resend cooldown
@@ -68,7 +68,7 @@ const OTPVerification = () => {
     if (fullOtp.length !== 6) return;
 
     setSubmitting(true);
-    const success = await verifyOtp({ email, otp: fullOtp });
+    await verifyOtp({ email, otp: fullOtp });
     setSubmitting(false);
   };
 
@@ -103,10 +103,18 @@ const OTPVerification = () => {
           </div>
           <h1 className="text-3xl font-bold gradient-text mb-2">Verify Your Email</h1>
           <p className="text-gray-400 text-sm">
-            We sent a 6-digit verification code to
+            {deliveryFailed
+              ? 'Your registration is saved, but the email provider could not accept the code.'
+              : 'Enter the 6-digit code for your pending registration.'}
           </p>
           <p className="text-indigo-300 font-semibold mt-1 text-sm">{email || 'your email address'}</p>
         </div>
+
+        {deliveryFailed && (
+          <p role="alert" className="mb-5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+            Try resending the code after the countdown. Check your spam folder if the email was accepted.
+          </p>
+        )}
 
         {!email && (
           <div className="mb-4">
