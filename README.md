@@ -1,9 +1,5 @@
 # Eventopia – Event Management System
 
-**Frigga Cloud Labs · Software Developer Intern · MERN Assessment**
-
-Branch `frigga-assessment` · Active frontend [event-frontend2](event-frontend2/) · API [event-backend](event-backend/)
-
 ## 1. Project overview
 
 Eventopia brings campus clubs, event discovery and paid registration into one application. Students can find an event, check their registration status and download a receipt. Administrators manage the clubs and events that appear in the catalogue.
@@ -53,8 +49,6 @@ flowchart LR
     API -->|Orders and verification| Pay[Razorpay]
     UI -->|Checkout| Pay
 ```
-
-The API calculates the order amount from the stored event fee. After checkout, the client submits payment details to the API, which checks the signature and order metadata before recording participation.
 
 ## 7. Project folder structure
 
